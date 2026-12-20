@@ -3,6 +3,7 @@
 let ysdk=null;
 let player=null;
 let readySent=false;
+let gameplayActive=false;
 let pausedByPlatform=false;
 const hooks={pause:null,resume:null};
 
@@ -32,10 +33,16 @@ function ready(){
 }
 
 function gameplayStart(){
- try{ysdk?.features?.GameplayAPI?.start?.();}catch(error){console.warn('GameplayAPI.start failed',error);}
+ if(!ysdk||!readySent||pausedByPlatform||gameplayActive)return;
+ try{
+  const api=ysdk.features?.GameplayAPI;
+  if(typeof api?.start==='function'){api.start();gameplayActive=true;}
+ }catch(error){console.warn('GameplayAPI.start failed',error);}
 }
 
 function gameplayStop(){
+ if(!gameplayActive)return;
+ gameplayActive=false;
  try{ysdk?.features?.GameplayAPI?.stop?.();}catch(error){console.warn('GameplayAPI.stop failed',error);}
 }
 

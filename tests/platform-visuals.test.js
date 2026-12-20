@@ -4,7 +4,7 @@ function setup(){
  const images=[];
  class ImageMock{constructor(){images.push(this);}set src(v){this._src=v;}get src(){return this._src;}}
  const calls=[];
- const ctx=new Proxy({globalAlpha:1,drawImage(...args){calls.push({type:'image',args});},fillRect(...args){calls.push({type:'rect',args});},moveTo(...args){calls.push({type:'move',args});}},{
+ const ctx=new Proxy({globalAlpha:1,createLinearGradient(){return {addColorStop(){}};},drawImage(...args){calls.push({type:'image',args});},fillRect(...args){calls.push({type:'rect',args});},moveTo(...args){calls.push({type:'move',args});}},{
   get(target,key){return target[key]??(()=>{});},
   set(target,key,value){target[key]=value;return true;}
  });

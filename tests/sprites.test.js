@@ -13,8 +13,8 @@ test('all sprite frame IDs fit inside the atlas',()=>{
  assert.ok(calls.every(i=>i>=0&&i<32));
 });
 test('sprite renderer draws from atlas after load',()=>{
- let image;
- class FakeImage{set src(v){this._src=v;image=this;}get src(){return this._src;}}
+ const images=[];
+ class FakeImage{constructor(){images.push(this);}set src(v){this._src=v;}get src(){return this._src;}}
  const drawCalls=[];
  const ctx=new Proxy({globalAlpha:1,drawImage(...a){drawCalls.push(a);}},{
   get(target,key){return target[key]??(()=>{});},
@@ -23,7 +23,9 @@ test('sprite renderer draws from atlas after load',()=>{
  const sandbox={Image:FakeImage,Math,Object};
  vm.runInNewContext(fs.readFileSync('sprites.js','utf8')+'\nthis.sprites=SpaceSprites;',sandbox);
  assert.equal(sandbox.sprites.isReady(),false);
- image.onload();
+ const atlasImage=images.find(i=>i.src==='assets/sprites/neon-atlas.svg');
+ assert.ok(atlasImage);
+ atlasImage.onload();
  assert.equal(sandbox.sprites.isReady(),true);
  assert.equal(sandbox.sprites.draw(ctx,9,0,0,32,32),true);
  assert.equal(drawCalls.length,1);

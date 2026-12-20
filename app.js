@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id),canvas=$('game'),ctx=canvas.getContext('
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{}};
 let prefs={volume:35,music:15,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,touchsize:56,left:'KeyA',right:'KeyD',jump:'Space',...read('sj-settings',{})};
-let best=Number(read('sj-best',0))||0,game=new SpaceJumper.Game(2026),state='menu',held={},jumpPending=false,last=0,acc=0,noticeUntil=0,audio,musicPlayer;
+let best=Number(read('sj-best',0))||0,game=new SpaceJumper.Game(2026),state='loading',held={},jumpPending=false,last=0,acc=0,noticeUntil=0,audio,musicPlayer;
 let lang='ru',platformPausedRun=false,runsSinceAd=0,saveTimer=0,adTransition=false;
 function t(key,vars){return I18n.t(lang,key,vars);}
 function syncSettingsUI(){
@@ -19,9 +19,15 @@ function applyLang(next){
 }
 function sound(kind){
  try{
+  if(Platform.pausedByPlatform||document.hidden||state==='paused'){
+   musicPlayer?.stop();
+   if(audio?.state==='running')audio.suspend().catch(()=>{});
+   return;
+  }
+  if(state!=='playing'&&!kind){musicPlayer?.stop();return;}
   if(!audio&&state!=='playing')return;
   audio??=new AudioContext();
-  if(audio.state==='suspended')audio.resume();
+  if(audio.state==='suspended')audio.resume().catch(()=>{});
   musicPlayer??=new FlightMusic(audio);
   musicPlayer.setVolume(prefs.music/100);
   state==='playing'?musicPlayer.start():musicPlayer.stop();
@@ -61,7 +67,7 @@ function menu(){
  ]);
 }
 function start(tutorial=false){
- if(Platform.pausedByPlatform||document.hidden)return;
+ if(state==='loading'||Platform.pausedByPlatform||document.hidden)return;
  game=new SpaceJumper.Game(Date.now(),tutorial);
  state='playing';
  held={};
@@ -90,15 +96,20 @@ function pause(){
  ]);
 }
 function resume(){
- if(state!=='paused')return;
+ if(state!=='paused'||Platform.pausedByPlatform||document.hidden||$('config').open||adTransition)return false;
  state='playing';
+ platformPausedRun=false;
+ held={};
+ jumpPending=false;
  acc=0;
  $('overlay').hidden=true;
  canvas.focus();
  Platform.gameplayStart();
  sound();
+ return true;
 }
 function openSettings(){
+ if(state==='loading'||Platform.pausedByPlatform||adTransition)return;
  if(state==='playing')pause();
  if(!$('config').open)$('config').showModal();
 }
@@ -159,7 +170,7 @@ function finish(){
  }
 }
 async function beginRun(){
- if(adTransition)return;
+ if(state==='loading'||Platform.pausedByPlatform||document.hidden||adTransition)return;
  adTransition=true;
  try{
   // Ads are only requested between completed runs, never during gameplay.
@@ -170,7 +181,7 @@ async function beginRun(){
    await Platform.showFullscreenAd();
   }
   // An ad may have moved the page into the background.
-  if(document.hidden)return;
+  if(document.hidden||Platform.pausedByPlatform)return;
   start();
  }finally{
   adTransition=false;
@@ -195,14 +206,14 @@ function action(code){
  if(code===prefs.jump)return'jump';
 }
 window.addEventListener('keydown',e=>{
- if($('config').open)return;
+ if(state==='loading'||Platform.pausedByPlatform||document.hidden||$('config').open)return;
  if(e.code==='Escape'){e.preventDefault();state==='playing'?pause():resume();return;}
  const a=action(e.code);
  if(a){e.preventDefault();if(a==='jump'&&!held.jump&&!e.repeat)jumpPending=true;held[a]=true;}
 });
 window.addEventListener('keyup',e=>{const a=action(e.code);if(a)held[a]=false;});
 window.addEventListener('blur',pause);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();sound();}else resumeFromPlatform();});
 const gameFrame=document.querySelector('.game-frame');
 if(gameFrame){
  gameFrame.addEventListener('contextmenu',e=>e.preventDefault());
@@ -211,6 +222,7 @@ if(gameFrame){
 for(const b of document.querySelectorAll('[data-action]')){
  b.onpointerdown=e=>{
   e.preventDefault();
+  if(state!=='playing'||Platform.pausedByPlatform||document.hidden)return;
   b.setPointerCapture(e.pointerId);
   const a=b.dataset.action;
   if(a==='jump'&&!held.jump)jumpPending=true;
@@ -466,24 +478,27 @@ function frame(now){
  draw();
  requestAnimationFrame(frame);
 }
+function resumeFromPlatform(){
+ if(platformPausedRun&&state==='paused')resume();
+}
 Platform.onPause(()=>{
  if(state==='playing'){
   platformPausedRun=true;
   pause();
+ }else{
+  sound();
  }
 });
-Platform.onResume(()=>{
- if(platformPausedRun&&state==='paused'){
-  platformPausedRun=false;
-  if(!document.hidden)resume();
- }
-});
-applyLang(Platform.lang());
-syncSettingsUI();
-menu();
-requestAnimationFrame(frame);
-Platform.init().then(async()=>{
- Platform.ready();
+Platform.onResume(resumeFromPlatform);
+
+// The menu is not interactive until SDK language and saved settings are applied.
+async function boot(){
+ $('settings').disabled=true;
+ $('pause').disabled=true;
+ $('overlay').hidden=false;
+ $('card').textContent='…';
+ await Platform.init();
+ applyLang(Platform.lang());
  const cloud=await Platform.load(['best','settings']);
  if(cloud?.best>best){
   best=cloud.best;
@@ -492,12 +507,12 @@ Platform.init().then(async()=>{
  if(cloud?.settings){
   prefs={...prefs,...cloud.settings};
   save('sj-settings',prefs);
-  syncSettingsUI();
-  applyLang(Platform.lang());
-  if(state==='menu')menu();
  }
- if(Platform.lang()!==lang){
-  applyLang(Platform.lang());
-  if(state==='menu')menu();
- }
-});
+ syncSettingsUI();
+ menu();
+ $('settings').disabled=false;
+ $('pause').disabled=false;
+ Platform.ready();
+ requestAnimationFrame(frame);
+}
+const bootPromise=boot();
