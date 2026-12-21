@@ -6,7 +6,7 @@ function setup({vk=false,yandex=false}={}){
  const calls=[],events={},store={},scope={
   console:{warn(){}},navigator:{language:'en-US'},
   location:{search:vk?'?vk_app_id=123&vk_platform=desktop_web&vk_language=ru':''},
-  URLSearchParams,localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>{store[k]=v;}}
+  URLSearchParams,setTimeout,clearTimeout,localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>{store[k]=v;}}
  };
  scope.window=scope;
  if(vk)scope.vkBridge={
@@ -14,7 +14,7 @@ function setup({vk=false,yandex=false}={}){
    calls.push([type,data]);
    if(type==='VKWebAppStorageGet')return {keys:data.keys.map(key=>({key,value:store[key]||''}))};
    if(type==='VKWebAppStorageSet')store[data.key]=data.value;
-   if(type==='VKWebAppShowNativeAds')return {result:true};
+   if(type==='VKWebAppCheckNativeAds'||type==='VKWebAppShowNativeAds')return {result:true};
    return {};
   },
   subscribe:fn=>events.callback=fn
