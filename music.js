@@ -1,4 +1,4 @@
-/* Hyperdrive â€” Soft Drums: decoded, gapless Web Audio loop. */
+/* Hyperdrive — Soft Drums: decoded, gapless Web Audio loop. */
 (function(root){
 'use strict';
 class FlightMusic {
