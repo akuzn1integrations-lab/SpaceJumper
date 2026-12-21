@@ -5,6 +5,10 @@ let provider='local',ysdk=null,player=null,bridge=null;
 let readySent=false,gameplayActive=false,pausedByPlatform=false;
 const hooks={pause:null,resume:null};
 const localKey='sj-platform-data';
+function bounded(promise,ms=8000){
+ let timer;
+ return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('SDK timeout')),ms);})]).finally(()=>clearTimeout(timer));
+}
 const vkKeys=['best','settings','lastRun','stats'];
 function isVKLaunch(){
  const params=new URLSearchParams(global.location?.search||'');
@@ -36,10 +40,13 @@ async function initYandex(){
  }catch(error){console.warn('Yandex Games SDK init failed',error);return false;}
 }
 async function initVK(){
- if(!isVKLaunch()||!global.vkBridge?.send)return false;
+ if(!isVKLaunch())return false;
+ if(global.vkBridgeReady)await global.vkBridgeReady;
+ if(!global.vkBridge?.send)return false;
  const candidate=global.vkBridge;
  try{
-  await candidate.send('VKWebAppInit');
+  const result=await bounded(candidate.send('VKWebAppInit'));
+  if(result?.result===false)return false;
   bridge=candidate;
   provider='vk';
   bridge.subscribe?.(event=>{
@@ -91,7 +98,7 @@ async function load(keys){
  }
  if(provider==='vk'){
   try{
-   const result=await bridge.send('VKWebAppStorageGet',{keys});
+   const result=await bounded(bridge.send('VKWebAppStorageGet',{keys}));
    const values={};
    for(const entry of result?.keys||[]){
     if(!entry.value)continue;
@@ -113,8 +120,8 @@ async function save(data){
   try{
    // VK Bridge persists each key separately; JSON makes all game fields round-trip.
    const entries=Object.entries(data).filter(([key])=>vkKeys.includes(key));
-   const results=await Promise.allSettled(entries.map(([key,value])=>bridge.send('VKWebAppStorageSet',{key,value:JSON.stringify(value)})));
-   return results.every(item=>item.status==='fulfilled');
+   const results=await Promise.allSettled(entries.map(([key,value])=>bounded(bridge.send('VKWebAppStorageSet',{key,value:JSON.stringify(value)}))));
+   return results.every(item=>item.status==='fulfilled'&&item.value?.result!==false);
   }catch(error){return false;}
  }
  return localWrite(data);
@@ -126,10 +133,15 @@ async function saveStats(stats){
  }
  return save({stats});
 }
-function showFullscreenAd(){
+async function showFullscreenAd(){
  if(provider==='vk'){
-  return bridge.send('VKWebAppShowNativeAds',{ad_format:'interstitial'})
-   .then(result=>Boolean(result?.result)).catch(()=>false);
+  try{
+   const params={ad_format:'interstitial'};
+   if(bridge.supports&&!bridge.supports('VKWebAppShowNativeAds'))return false;
+   const available=await bounded(bridge.send('VKWebAppCheckNativeAds',params));
+   if(!available?.result)return false;
+   return Boolean((await bridge.send('VKWebAppShowNativeAds',params))?.result);
+  }catch{return false;}
  }
  if(provider!=='yandex')return Promise.resolve(false);
  return new Promise(resolve=>{
@@ -155,9 +167,8 @@ async function auth(){
 async function submitScore(name,score){
  if(!isAuthorized())return false;
  if(provider==='vk'){
-  // VK native leaderboard is configured by the app owner; the call is optional.
-  // Displaying a leaderboard is not the same as submitting a verified score.
-  return save({best:Math.max(0,Math.floor(score))});
+  // Personal best is saved separately; no global leaderboard is configured.
+  return false;
  }
  if(provider!=='yandex')return false;
  try{
