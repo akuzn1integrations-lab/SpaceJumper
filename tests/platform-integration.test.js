@@ -24,7 +24,7 @@ function setup({browser='ru-RU',language='en',offline=false}={}){
   addEventListener:(type,callback)=>{domEvents[type]=callback;}
  };
  const scope={
-  document,navigator:{language:browser},SpaceJumper,I18n,
+  document,navigator:{language:browser},SpaceJumper,I18n,URLSearchParams,
   console:{warn(){}},matchMedia:()=>({matches:false}),
   localStorage:{getItem:()=>null,setItem(){}},
   addEventListener(){},requestAnimationFrame(){},
@@ -55,6 +55,7 @@ test('SDK path is root-relative and loaded before application scripts',()=>{
  const html=fs.readFileSync('index.html','utf8');
  assert.match(html,/<script src="\/sdk\.js"><\/script>/);
  assert.ok(html.indexOf('src="/sdk.js"')<html.indexOf('src="platform.js"'));
+ assert.ok(html.indexOf('src="vk-bridge-loader.js"')<html.indexOf('src="platform.js"'));
  assert.ok(html.indexOf('src="platform.js"')<html.indexOf('src="app.js"'));
 });
 test('slow SDK and cloud keep gameplay locked; platform language precedes Game Ready',async()=>{
