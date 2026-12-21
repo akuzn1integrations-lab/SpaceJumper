@@ -24,7 +24,7 @@ function setup({browser='ru-RU',language='en',offline=false}={}){
   addEventListener:(type,callback)=>{domEvents[type]=callback;}
  };
  const scope={
-  document,navigator:{language:browser},SpaceJumper,I18n,
+  document,navigator:{language:browser},SpaceJumper,I18n,URLSearchParams,
   console:{warn(){}},matchMedia:()=>({matches:false}),
   localStorage:{getItem:()=>null,setItem(){}},
   addEventListener(){},requestAnimationFrame(){},
