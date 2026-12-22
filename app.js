@@ -45,10 +45,21 @@ function sound(kind){
 }
 function overlay(title,text,buttons){
  $('overlay').hidden=false;
- $('card').innerHTML='<div class="orb">✦</div><p class="eyebrow">SPACEJUMPER / FLIGHT CONTROL</p><h2>'+title+'</h2><div class="overlay-copy">'+text+'</div>';
+ const card=$('card');
+ const isMenu=state==='menu';
+ card.classList.toggle('command-deck',isMenu);
+ card.innerHTML=(isMenu?'<div class="deck-brand" aria-label="SpaceJumper">SPACE<span>JUMPER</span></div>':'<div class="orb">✦</div>')+'<p class="eyebrow">SPACEJUMPER / FLIGHT CONTROL</p><h2>'+title+'</h2><div class="overlay-copy">'+text+'</div>';
+ let buttonIndex=0;
  for(const [label,fn,secondary] of buttons){
   const b=document.createElement('button');
   b.textContent=label;
+  if(isMenu){
+   const icon=document.createElement('span');
+   icon.className='deck-icon';
+   icon.setAttribute('aria-hidden','true');
+   icon.textContent=['▶','◇','⚙'][buttonIndex++]||'';
+   b.prepend(icon);
+  }
   b.className=secondary?'secondary':'primary';
   b.onclick=fn;
   $('card').append(b);
