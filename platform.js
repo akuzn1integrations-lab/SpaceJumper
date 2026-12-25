@@ -140,7 +140,7 @@ async function showFullscreenAd(){
    if(bridge.supports&&!bridge.supports('VKWebAppShowNativeAds'))return false;
    const available=await bounded(bridge.send('VKWebAppCheckNativeAds',params));
    if(!available?.result)return false;
-   return Boolean((await bridge.send('VKWebAppShowNativeAds',params))?.result);
+   return Boolean((await bounded(bridge.send('VKWebAppShowNativeAds',params),120000))?.result);
   }catch{return false;}
  }
  if(provider!=='yandex')return Promise.resolve(false);
